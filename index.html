@@ -1,12 +1,7 @@
 <!doctype html>
-<html lang="it">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0c">
-<meta name="description" content="Kill Quentin: gioco di carte per due giocatori ispirato ai film di Quentin Tarantino. Due bande, trentaquattro facce, un solo vincitore.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%230b0b0c'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle' fill='%23f3c531' font-family='serif' font-weight='700'%3EKQ%3C/text%3E%3C/svg%3E">
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kill Quentin</title>
+<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ultra&family=Abril+Fatface&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500&display=swap">
 <style>
@@ -321,8 +316,6 @@ table.st tr.tot td{color:var(--yellow);font-weight:700;border-bottom:0}
   .hand .card.sel{transform:translateY(-18px) rotate(0);z-index:4}
 }
 </style>
-</head>
-<body>
 
 <div class="wrap" id="app"></div>
 
@@ -971,6 +964,7 @@ function homeHTML(){
     <div class="menu">
       ${S && S.step!=="end" ? `<button class="btn" data-act="resume">Riprendi la partita</button>` : ""}
       <button class="btn ${S && S.step!=="end" ? "ghost":""}" data-act="new">Nuova partita</button>
+      <a class="btn ghost" href="multi.html" title="Gioca contro un amico, ognuno con il proprio telefono, collegati con un codice di 4 lettere">Due telefoni · Gioco base</a>
       <button class="btn ghost" data-act="tutorial">Tutorial · Gioco base</button>
       ${OPTS.mode==="classica" ? `<button class="btn ghost" data-act="guided">Partita guidata · Versione facile</button>` : ""}
       <button class="btn ghost" data-act="go" data-v="rules">Regole</button>
@@ -1466,5 +1460,5 @@ function start(data){
 window.claude?.hot?.snapshot?.(() => ({S, VIEW}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 </script>
-</body>
-</html>
+
+</body></html>
