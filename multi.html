@@ -790,13 +790,19 @@ function mpApplyView(next){
   if(mpSig()!==before){ UI.sel = null; UI.voce = null; UI.picked = []; }
   if(S.step!=="end") UI.cineDone = false;
 }
+const SAVE_KEY = window.__KQKEY || "kq.mp.v1"; let MPCODE = "";
+function saveMP(){ try{ if(!MPCODE) return; localStorage.setItem(SAVE_KEY, JSON.stringify({host:HOST, code:MPCODE, A:HOST?A:null, t:Date.now()})); }catch(e){} }
+function clearMP(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} MPCODE = ""; }
+function mpResume(){ let o = null; try{ o = JSON.parse(localStorage.getItem(SAVE_KEY)||"null"); }catch(e){}
+  if(!o || !o.code || Date.now()-o.t>6*3600*1000) return;
+  if(o.host){ if(o.A) A = o.A; lobbyHost(o.code, true); } else lobbyJoin(o.code); }
 let VER = 0, LASTVER = -1;
 function mpSync(){
-  mpApplyView(viewFor("you")); VER++;
+  mpApplyView(viewFor("you")); VER++; saveMP();
   if(NET) NET.send({t:"state", s:viewFor("ai"), ver:VER});
   render();
 }
-setInterval(()=>{ if(HOST && NET && A) NET.send({t:"state", s:viewFor("ai"), ver:VER}); }, 5000);
+setInterval(()=>{ if(HOST && NET && A) NET.send({t:"state", s:viewFor("ai"), ver:VER}); }, 30000);
 function mpDo(c){
   if(HOST){ mpCmd("you", c); mpSync(); }
   else if(NET) NET.send({t:"cmd", c});
@@ -815,7 +821,7 @@ const randCode = () => Array.from({length:4}, ()=>CODE_ABC[Math.floor(Math.rando
 async function openChan(code){
   if(MOCK) return new BroadcastChannel("kqm-"+code);
   const room = window.claude && window.claude.use ? await window.claude.use("room") : null;
-  if(!room) return null;
+  if(!room) return openNtfy(code);
   const r = await room.join("kq-"+code.toLowerCase());
   const ch = {onmessage:null}, buf = {};
   let seq = 0;
@@ -826,6 +832,28 @@ async function openChan(code){
     if(b.c===b.n){ delete buf[key]; let m; try{ m = JSON.parse(Array.from({length:b.n},(_,i)=>b.p[i]).join("")); }catch(e){ return; } ch.onmessage && ch.onmessage({data:m}); } });
   return ch;
 }
+/* ponte pubblico gratuito: ntfy.sh (publish/subscribe via HTTP, nessun account) */
+const NTFY = "https://ntfy.sh/";
+async function openNtfy(code){
+  const topic = "kqdaraze-"+code.toLowerCase(), me = Math.random().toString(36).slice(2,10);
+  const ping = await fetch(NTFY+topic, {method:"POST", body:JSON.stringify({k:"ping",f:me})});
+  if(!ping.ok) throw new Error("ntfy");
+  const ch = {onmessage:null}, buf = {}; let seq = 0;
+  const post = body => fetch(NTFY+topic, {method:"POST", body}).catch(()=>{});
+  ch.postMessage = m => { const s = JSON.stringify(m), id = me+(seq++), n = Math.ceil(s.length/2000)||1;
+    for(let i=0;i<n;i++) post(JSON.stringify({k:"m", f:me, id, i, n, d:s.slice(i*2000,(i+1)*2000)})); };
+  let es = null;
+  const sub = () => { try{ if(es) es.close(); }catch(e){}
+    es = new EventSource(NTFY+topic+"/sse"); es.onmessage = onEv; es.onerror = () => { if(es.readyState===2) setTimeout(sub, 2000); }; };
+  const onEv = ev => { let d; try{ const o = JSON.parse(ev.data); if(o.event!=="message") return; d = JSON.parse(o.message); }catch(e){ return; }
+    if(d.k!=="m" || d.f===me) return;
+    const b = buf[d.id] || (buf[d.id] = {n:d.n, p:{}, c:0}); if(b.p[d.i]==null){ b.p[d.i] = d.d; b.c++; }
+    if(b.c===b.n){ delete buf[d.id]; let m; try{ m = JSON.parse(Array.from({length:b.n},(_,i)=>b.p[i]).join("")); }catch(e){ return; } ch.onmessage && ch.onmessage({data:m}); } };
+  sub();
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) sub(); });
+  ch.close = () => es.close();
+  return ch;
+}
 function loadPeer(){ return new Promise((res,rej)=>{ if(window.Peer) return res();
   const s = document.createElement("script"); s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"; s.onload = res; s.onerror = ()=>rej(new Error("peerjs")); document.head.appendChild(s); }); }
 function openPeer(id){ return new Promise((res,rej)=>{ const cfg = {config:{iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:global.stun.twilio.com:3478"},{urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turn:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}]}}; const p = id ? new Peer(id,cfg) : new Peer(cfg); p.on("open",()=>res(p)); p.on("error",rej); }); }
@@ -834,16 +862,18 @@ function onNetMsg(d){
   if(!d) return;
   if(HOST){
     if(d.t==="hi" && !A){ mpStart(String(d.name||"").slice(0,18)); }
+    else if(d.t==="hi" && A){ NET && NET.send({t:"state", s:viewFor("ai"), ver:++VER}); }
     else if(d.t==="cmd" && A) { mpCmd("ai", d.c); mpSync(); }
     else if(d.t==="rematch" && A && A.step==="end"){ mpStart(A.names.ai); }
-  } else if(d.t==="state"){ if(d.ver!=null && d.ver<=LASTVER) return; LASTVER = d.ver==null?-1:d.ver; mpApplyView(d.s); VIEW = "game"; LB.mode = "idle"; render(); }
+  } else if(d.t==="state"){ saveMP(); if(d.ver!=null && d.ver<=LASTVER) return; LASTVER = d.ver==null?-1:d.ver; mpApplyView(d.s); VIEW = "game"; LB.mode = "idle"; render(); }
 }
-async function lobbyHost(){
-  LB = {mode:"hosting", code:"", msg:"Preparo la stanza…"}; HOST = true; A = null; NETLOST = false; render();
+async function lobbyHost(resumeCode, resume){
+  LB = {mode:"hosting", code:"", msg:"Preparo la stanza…"}; HOST = true; if(!resume) A = null; NETLOST = false; render();
   try{
-    const code0 = randCode(), bc = await openChan(code0);
+    const code0 = resumeCode || randCode(), bc = await openChan(code0);
     if(bc){
-      LB.code = code0;
+      LB.code = code0; MPCODE = code0; saveMP();
+      if(A){ VIEW = "game"; mpApplyView(viewFor("you")); LB.mode = "idle"; }
       bc.onmessage = e => { const m = e.data;
         if(m.t==="hello"){ if(!NET) NET = {send:o=>bc.postMessage({to:"g",o})}; bc.postMessage({to:"g",o:{t:"welcome"}}); }
         else if(m.to==="h") onNetMsg(m.o); };
@@ -861,12 +891,12 @@ async function lobbyHost(){
     peer.on("disconnected", ()=>{ try{ peer.reconnect(); }catch(e){} });
     peer.on("error", e=>{ LB.msg = "Problema di rete ("+(e&&e.type)+")."; render(); });
     render();
-  }catch(e){ LB = {mode:"idle", code:"", msg:"Non riesco a creare la stanza: serve una connessione a Internet. Riprova."}; render(); }
+  }catch(e){ LB = {mode:"idle", code:"", msg:"Non riesco a creare la stanza: servono Internet e un browser normale (non l'anteprima). Riprova."}; render(); }
 }
 async function lobbyJoin(code){
   code = String(code||"").toUpperCase().replace(/[^A-Z]/g,"");
   if(code.length!==4){ LB = {mode:"idle", code:"", msg:"Il codice è di 4 lettere."}; render(); return; }
-  LB = {mode:"joining", code, msg:"Mi collego…"}; HOST = false; NETLOST = false; LASTVER = -1; render();
+  MPCODE = code; LB = {mode:"joining", code, msg:"Mi collego…"}; HOST = false; NETLOST = false; LASTVER = -1; render();
   const hi = () => ({t:"hi", name:(OPTS.name||"").trim() || randName()});
   let failed = false;
   const fail = (why) => { if(failed) return; failed = true; LB = {mode:"idle", code, msg: why==="peer-unavailable" ? "Stanza non trovata. Controlla il codice e che l'altro telefono sia in attesa con la schermata del codice aperta." : `Non riesco a collegarmi (${why||"timeout"}). Controlla Internet su entrambi i telefoni e riprova; apri la pagina dal link normale, non dall'anteprima.`}; render(); };
@@ -1414,7 +1444,7 @@ document.addEventListener("click", async e => {
     case "rematch": if(HOST) mpStart(A.names.ai); else if(NET) NET.send({t:"rematch"}); window.scrollTo(0,0); break;
     case "lb-host": lobbyHost(); return;
     case "lb-join": lobbyJoin((document.getElementById("inp-code")||{}).value); return;
-    case "lb-cancel": LB = {mode:"idle",code:"",msg:""}; NET = null; A = null; break;
+    case "lb-cancel": LB = {mode:"idle",code:"",msg:""}; NET = null; A = null; clearMP(); break;
     case "fs": toggleFS(); return;
     case "hnav": { const h = document.querySelector(".hand"); const c = h && h.children[+el.dataset.v]; if(c) h.scrollTo({left:c.offsetLeft-h.offsetLeft-2, behavior:"smooth"}); return; }
     case "expo": UI.expoMsg = "Ancora bloccata: serve la mossa giusta sul manifesto."; render(); break;
@@ -1426,7 +1456,7 @@ document.addEventListener("click", async e => {
     case "trivia-ok": S.showTrivia = false; break;
     case "resume": VIEW="game"; break;
     case "title": if(titleOK(el.dataset.v)){ OPTS.title = el.dataset.v; save(KEY_OPTS, OPTS); } break;
-    case "go": VIEW = el.dataset.v; UI.msg=""; UI.confirmReset=false; window.scrollTo(0,0); break;
+    case "go": if(el.dataset.v==="home" && S && S.step==="end"){ clearMP(); NET=null; A=null; S=null; } VIEW = el.dataset.v; UI.msg=""; UI.confirmReset=false; window.scrollTo(0,0); break;
     case "pick": if(blocked(id)) break; UI.sel = id; if(S.step==="open" && UI.voce===peak(id) && !ciakOK("you")) UI.voce=null; break;
     case "voce": { const e1 = sEntry(); if(e1 && e1.must && e1.must.voce!=null && +el.dataset.v!==e1.must.voce) break; UI.voce = +el.dataset.v; break; }
     case "play-open": if(UI.sel!=null && UI.voce!=null){ mpDo({t:"open",id:UI.sel,v:UI.voce}); UI.sel=null; UI.voce=null; } break;
@@ -1484,7 +1514,7 @@ function start(data){
   if(data && data.S && data.S.P){ S = data.S; VIEW = data.VIEW || "game"; }
   render();
 }
-start({});
+start({}); mpResume();
 </script>
 
 </body></html>
