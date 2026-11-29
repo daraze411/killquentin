@@ -790,11 +790,13 @@ function mpApplyView(next){
   if(mpSig()!==before){ UI.sel = null; UI.voce = null; UI.picked = []; }
   if(S.step!=="end") UI.cineDone = false;
 }
+let VER = 0, LASTVER = -1;
 function mpSync(){
-  mpApplyView(viewFor("you"));
-  if(NET) NET.send({t:"state", s:viewFor("ai")});
+  mpApplyView(viewFor("you")); VER++;
+  if(NET) NET.send({t:"state", s:viewFor("ai"), ver:VER});
   render();
 }
+setInterval(()=>{ if(HOST && NET && A) NET.send({t:"state", s:viewFor("ai"), ver:VER}); }, 5000);
 function mpDo(c){
   if(HOST){ mpCmd("you", c); mpSync(); }
   else if(NET) NET.send({t:"cmd", c});
@@ -810,9 +812,23 @@ function mpStart(guestName){
 const MOCK = /[?&]mock=1/.test(location.search);
 const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const randCode = () => Array.from({length:4}, ()=>CODE_ABC[Math.floor(Math.random()*CODE_ABC.length)]).join("");
+async function openChan(code){
+  if(MOCK) return new BroadcastChannel("kqm-"+code);
+  const room = window.claude && window.claude.use ? await window.claude.use("room") : null;
+  if(!room) return null;
+  const r = await room.join("kq-"+code.toLowerCase());
+  const ch = {onmessage:null}, buf = {};
+  let seq = 0;
+  ch.postMessage = m => { const s = JSON.stringify(m), id = Date.now().toString(36)+(seq++), n = Math.ceil(s.length/1100)||1;
+    for(let i=0;i<n;i++) r.emit("kq", {id, i, n, d:s.slice(i*1100,(i+1)*1100)}).catch(()=>{}); };
+  r.on("kq", msg => { if(msg.isMe || !msg.data) return; const d = msg.data, key = msg.peer+d.id;
+    const b = buf[key] || (buf[key] = {n:d.n, p:{}, c:0}); if(b.p[d.i]==null){ b.p[d.i] = d.d; b.c++; }
+    if(b.c===b.n){ delete buf[key]; let m; try{ m = JSON.parse(Array.from({length:b.n},(_,i)=>b.p[i]).join("")); }catch(e){ return; } ch.onmessage && ch.onmessage({data:m}); } });
+  return ch;
+}
 function loadPeer(){ return new Promise((res,rej)=>{ if(window.Peer) return res();
   const s = document.createElement("script"); s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"; s.onload = res; s.onerror = ()=>rej(new Error("peerjs")); document.head.appendChild(s); }); }
-function openPeer(id){ return new Promise((res,rej)=>{ const p = id ? new Peer(id) : new Peer(); p.on("open",()=>res(p)); p.on("error",rej); }); }
+function openPeer(id){ return new Promise((res,rej)=>{ const cfg = {config:{iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:global.stun.twilio.com:3478"},{urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turn:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}]}}; const p = id ? new Peer(id,cfg) : new Peer(cfg); p.on("open",()=>res(p)); p.on("error",rej); }); }
 function netLost(){ if(NET){ NET = null; NETLOST = true; render(); } }
 function onNetMsg(d){
   if(!d) return;
@@ -820,15 +836,16 @@ function onNetMsg(d){
     if(d.t==="hi" && !A){ mpStart(String(d.name||"").slice(0,18)); }
     else if(d.t==="cmd" && A) { mpCmd("ai", d.c); mpSync(); }
     else if(d.t==="rematch" && A && A.step==="end"){ mpStart(A.names.ai); }
-  } else if(d.t==="state"){ mpApplyView(d.s); VIEW = "game"; LB.mode = "idle"; render(); }
+  } else if(d.t==="state"){ if(d.ver!=null && d.ver<=LASTVER) return; LASTVER = d.ver==null?-1:d.ver; mpApplyView(d.s); VIEW = "game"; LB.mode = "idle"; render(); }
 }
 async function lobbyHost(){
   LB = {mode:"hosting", code:"", msg:"Preparo la stanza…"}; HOST = true; A = null; NETLOST = false; render();
   try{
-    if(MOCK){
-      LB.code = randCode(); const bc = new BroadcastChannel("kqm-"+LB.code);
+    const code0 = randCode(), bc = await openChan(code0);
+    if(bc){
+      LB.code = code0;
       bc.onmessage = e => { const m = e.data;
-        if(m.t==="hello" && !NET){ NET = {send:o=>bc.postMessage({to:"g",o})}; bc.postMessage({to:"g",o:{t:"welcome"}}); }
+        if(m.t==="hello"){ if(!NET) NET = {send:o=>bc.postMessage({to:"g",o})}; bc.postMessage({to:"g",o:{t:"welcome"}}); }
         else if(m.to==="h") onNetMsg(m.o); };
       LB.msg = "In attesa dell'altro telefono…"; render(); return;
     }
@@ -842,28 +859,33 @@ async function lobbyHost(){
       conn.on("data", onNetMsg); conn.on("close", netLost); conn.on("error", netLost);
     });
     peer.on("disconnected", ()=>{ try{ peer.reconnect(); }catch(e){} });
+    peer.on("error", e=>{ LB.msg = "Problema di rete ("+(e&&e.type)+")."; render(); });
     render();
   }catch(e){ LB = {mode:"idle", code:"", msg:"Non riesco a creare la stanza: serve una connessione a Internet. Riprova."}; render(); }
 }
 async function lobbyJoin(code){
   code = String(code||"").toUpperCase().replace(/[^A-Z]/g,"");
   if(code.length!==4){ LB = {mode:"idle", code:"", msg:"Il codice è di 4 lettere."}; render(); return; }
-  LB = {mode:"joining", code, msg:"Mi collego…"}; HOST = false; NETLOST = false; render();
+  LB = {mode:"joining", code, msg:"Mi collego…"}; HOST = false; NETLOST = false; LASTVER = -1; render();
   const hi = () => ({t:"hi", name:(OPTS.name||"").trim() || randName()});
-  const fail = () => { LB = {mode:"idle", code:"", msg:"Stanza non trovata. Controlla il codice e che l'altro telefono sia in attesa."}; render(); };
+  let failed = false;
+  const fail = (why) => { if(failed) return; failed = true; LB = {mode:"idle", code, msg: why==="peer-unavailable" ? "Stanza non trovata. Controlla il codice e che l'altro telefono sia in attesa con la schermata del codice aperta." : `Non riesco a collegarmi (${why||"timeout"}). Controlla Internet su entrambi i telefoni e riprova; apri la pagina dal link normale, non dall'anteprima.`}; render(); };
   try{
-    if(MOCK){
-      const bc = new BroadcastChannel("kqm-"+code); let ok = false;
+    const bc = await openChan(code);
+    if(bc){
+      let ok = false;
       bc.onmessage = e => { const m = e.data; if(m.to!=="g") return;
-        if(m.o.t==="welcome" && !ok){ ok = true; NET = {send:o=>bc.postMessage({to:"h",o})}; NET.send(hi()); } else onNetMsg(m.o); };
-      bc.postMessage({t:"hello"}); setTimeout(()=>{ if(!ok) fail(); }, 4000); return;
+        if(m.o.t==="welcome"){ if(!ok){ ok = true; NET = {send:o=>bc.postMessage({to:"h",o})}; NET.send(hi()); } } else onNetMsg(m.o); };
+      let tries = 0; const iv = setInterval(()=>{ if(ok || ++tries>10){ clearInterval(iv); if(!ok) fail("peer-unavailable"); } else bc.postMessage({t:"hello"}); }, 1500);
+      bc.postMessage({t:"hello"}); return;
     }
     await loadPeer(); const peer = await openPeer(null);
+    peer.on("error", e => fail(e && e.type));
     const conn = peer.connect("kq-"+code, {reliable:true}); let ok = false;
     conn.on("open", ()=>{ ok = true; NET = {send:o=>conn.send(o)}; NET.send(hi()); });
-    conn.on("data", onNetMsg); conn.on("close", netLost); conn.on("error", netLost);
-    setTimeout(()=>{ if(!ok) fail(); }, 12000);
-  }catch(e){ fail(); }
+    conn.on("data", onNetMsg); conn.on("close", netLost); conn.on("error", e=>{ if(!ok) fail(e&&e.type); else netLost(); });
+    setTimeout(()=>{ if(!ok) fail("timeout"); }, 20000);
+  }catch(e){ fail(e && (e.type||e.message)); }
 }
 function lobbyHTML(){
   const own = (OPTS.name||"");
