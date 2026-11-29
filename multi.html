@@ -820,7 +820,7 @@ const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const randCode = () => Array.from({length:4}, ()=>CODE_ABC[Math.floor(Math.random()*CODE_ABC.length)]).join("");
 async function openChan(code){
   if(MOCK) return new BroadcastChannel("kqm-"+code);
-  const room = window.claude && window.claude.use ? await window.claude.use("room") : null;
+  const room = null;
   if(!room) return openNtfy(code);
   const r = await room.join("kq-"+code.toLowerCase());
   const ch = {onmessage:null}, buf = {};
@@ -838,13 +838,13 @@ async function openNtfy(code){
   const topic = "kqdaraze-"+code.toLowerCase(), me = Math.random().toString(36).slice(2,10);
   const ping = await fetch(NTFY+topic, {method:"POST", body:JSON.stringify({k:"ping",f:me})});
   if(!ping.ok) throw new Error("ntfy");
-  const ch = {onmessage:null}, buf = {}; let seq = 0;
-  const post = body => fetch(NTFY+topic, {method:"POST", body}).catch(()=>{});
+  const ch = {onmessage:null, sent:0, fails:0}, buf = {}; let seq = 0;
+  const post = body => { ch.sent++; return fetch(NTFY+topic, {method:"POST", body}).then(r=>{ if(!r.ok) ch.fails++; }).catch(()=>{ ch.fails++; }); };
   ch.postMessage = m => { const s = JSON.stringify(m), id = me+(seq++), n = Math.ceil(s.length/2000)||1;
     for(let i=0;i<n;i++) post(JSON.stringify({k:"m", f:me, id, i, n, d:s.slice(i*2000,(i+1)*2000)})); };
   let es = null;
   const sub = () => { try{ if(es) es.close(); }catch(e){}
-    es = new EventSource(NTFY+topic+"/sse"); es.onmessage = onEv; es.onerror = () => { if(es.readyState===2) setTimeout(sub, 2000); }; };
+    es = new EventSource(NTFY+topic+"/sse"); es.onopen = () => { ch.sseOpen = true; }; es.onmessage = onEv; es.onerror = () => { ch.sseErr = (ch.sseErr||0)+1; if(es.readyState===2) setTimeout(sub, 2000); }; };
   const onEv = ev => { let d; try{ const o = JSON.parse(ev.data); if(o.event!=="message") return; d = JSON.parse(o.message); }catch(e){ return; }
     if(d.k!=="m" || d.f===me) return;
     const b = buf[d.id] || (buf[d.id] = {n:d.n, p:{}, c:0}); if(b.p[d.i]==null){ b.p[d.i] = d.d; b.c++; }
@@ -899,14 +899,14 @@ async function lobbyJoin(code){
   MPCODE = code; LB = {mode:"joining", code, msg:"Mi collego…"}; HOST = false; NETLOST = false; LASTVER = -1; render();
   const hi = () => ({t:"hi", name:(OPTS.name||"").trim() || randName()});
   let failed = false;
-  const fail = (why) => { if(failed) return; failed = true; LB = {mode:"idle", code, msg: why==="peer-unavailable" ? "Stanza non trovata. Controlla il codice e che l'altro telefono sia in attesa con la schermata del codice aperta." : `Non riesco a collegarmi (${why||"timeout"}). Controlla Internet su entrambi i telefoni e riprova; apri la pagina dal link normale, non dall'anteprima.`}; render(); };
+  const fail = (why, diag) => { if(failed) return; failed = true; LB = {mode:"idle", code, msg: why==="peer-unavailable" ? "Stanza non trovata. Controlla il codice e che l'altro telefono sia in attesa con la schermata del codice aperta." + (diag?` [${diag}]`:"") : `Non riesco a collegarmi (${why||"timeout"}). Controlla Internet su entrambi i telefoni e riprova; apri la pagina dal link normale, non dall'anteprima.`}; render(); };
   try{
     const bc = await openChan(code);
     if(bc){
       let ok = false;
       bc.onmessage = e => { const m = e.data; if(m.to!=="g") return;
         if(m.o.t==="welcome"){ if(!ok){ ok = true; NET = {send:o=>bc.postMessage({to:"h",o})}; NET.send(hi()); } } else onNetMsg(m.o); };
-      let tries = 0; const iv = setInterval(()=>{ if(ok || ++tries>10){ clearInterval(iv); if(!ok) fail("peer-unavailable"); } else bc.postMessage({t:"hello"}); }, 1500);
+      let tries = 0; const iv = setInterval(()=>{ if(ok || ++tries>12){ clearInterval(iv); if(!ok) fail("peer-unavailable", `ascolto ${bc.sseOpen?"attivo":"NON attivo"}, invii ${bc.sent-bc.fails}/${bc.sent}`); } else bc.postMessage({t:"hello"}); }, 1500);
       bc.postMessage({t:"hello"}); return;
     }
     await loadPeer(); const peer = await openPeer(null);
