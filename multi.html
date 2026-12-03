@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kill Quentin Due telefoni</title>
+<title>Kill Quentin Partita online</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ultra&family=Abril+Fatface&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500&display=swap">
@@ -938,8 +938,8 @@ function lobbyHTML(){
   return `<section class="home">
     ${posterHTML()}
     <div class="setup">
-      <p class="eyebrow">Due telefoni · Gioco base</p>
-      <p class="note" style="margin:0">Ognuno gioca con il proprio telefono, nella stessa stanza: vede solo le sue carte. Serve Internet per collegarsi.</p>
+      <p class="eyebrow">Partita online · Gioco base</p>
+      <p class="note" style="margin:0">Ognuno gioca dal proprio telefono, anche a distanza: vede solo le sue carte. Serve Internet per collegarsi.</p>
       ${body}
     </div>
     <div class="menu">
@@ -1316,17 +1316,25 @@ function tutText(){
   if(!e) return null;
   switch(idx){
     case 0:
-      if(st==="open") return `<b>Benvenuto sul set.</b> Tu hai il mazzo rosso, ${ai} il giallo. Ogni scena: chi apre gioca una carta e annuncia una <b>voce</b>, l'altro risponde con una carta, vince il numero più alto in quella voce. Chi vince avanza di un passo sul <b>tracciato</b> di quella voce: sono qui sopra, tu a sinistra, ${ai} a destra, uno accanto all'altro. In questa partita <b>${V[S.ex]}</b> è esclusa. Alla fine contano tutti i tuoi tracciati tranne il più alto, più un <b>bonus</b>: un punto per ogni passo che hai su <i>tutti</i> i tracciati.<br><br>Ora tocca ${n(0)} e poi <b>Sangue freddo</b>. Il ciak sulla riga nera è la voce più alta della carta, Violenza: per regola chi apre non può annunciarla (niente typecasting). Qui giochiamo 3 provini e 3 riprese.`;
-      if(st==="reveal") return `${n(0)} ha 37 in Sangue freddo, ${n(20)} solo 7: vinci e avanzi di 1. ${ai} ha giocato una carta debole: sa di non poter vincere e tiene le buone per dopo. Premi Continua.`;
-      if(st==="discard") return `<b>Provini:</b> dopo ogni scena scarti una carta, scoperta. Finisce tra i Rifiutati di ${ai}, che la userà nelle riprese. Scarta ${n(11)}, che ti serve poco. Anche lui scarta una carta per te.`;
+      if(st==="open"){
+        const k = Math.min(S.tutSub||0, 2), pk = V[peak(0)];
+        const pages = [
+          `<b>Benvenuto sul set.</b> Tu hai il mazzo rosso, ${ai} il giallo. Si pescano tre carte e si inizia.<br><br>La "scena" (il round): il primo giocatore sceglie una carta dalla sua mano e dichiara uno dei tratti fra quelli indicati sulla carta stessa ("Violenza", "Sangue freddo" ecc.).`,
+          `L'avversario risponde con una sua carta e si confrontano: vince chi ha giocato il numero più alto nel tratto dichiarato. Chi vince avanza di un passo sul tracciato di quel tratto: sono qui sopra, tu a sinistra, ${ai} a destra. In ogni partita un tratto casuale è escluso: non potrà mai essere dichiarato.<br><br>A fine partita ogni passo su un tracciato vale un punto, ad eccezione del tracciato sul quale si è avanzati di più: quello non si conta. Infine, si somma l'eventuale bonus: un punto in più per ogni passo che hai su tutti i tracciati.`,
+          `Guarda la tua mano di carte: il tratto con il ciak è quello più potente. Se prendiamo ${n(0)}, sarebbe logico dichiarare "${pk}", ma sarebbe troppo semplice.<br><br><b>Regola d'oro:</b> chi apre, cioè il primo di turno, non può dichiarare il tratto più alto. Può essere giocato soltanto in risposta.<br><br>Clicca su ${n(0)}, dichiara <b>Sangue freddo</b> e... gira la scena!`
+        ];
+        return pages[k] + (k<2 ? `<br><button class="btn small" data-act="tut-next" title="Passa al prossimo suggerimento">Avanti (${k+1}/3)</button>` : "");
+      }
+      if(st==="reveal") return `${n(0)} ha 37 in Sangue freddo, ${n(20)}, giocato dall'avversario, solo 7: vinci e avanzi di un passo sul tracciato Sangue freddo. Premi Continua.`;
+      if(st==="discard") return `<b>Provini:</b> dopo ogni scena scarti una carta: la userà in seguito il tuo avversario. Non preoccuparti, più avanti torneremo su questo concetto.<br><br>Clicca su ${n(11)} e poi su "scarta".`;
       break;
     case 1:
-      if(st==="respond") return `Ora apre ${ai}, con ${n(18)} in Sangue freddo (37). Nella tua mano nessuna carta lo batte: gioca la più debole, ${n(2)}, e tieni le buone per le prossime scene. Perdere una scena costa solo un passo.`;
+      if(st==="respond") return `<b>Chi apre cambia a ogni scena</b>, indipendentemente da chi ha vinto la precedente: prima hai aperto tu, ora apre ${ai}, con ${n(18)} in Sangue freddo (37). Nella tua mano nessuna carta lo batte: gioca la più debole, ${n(2)}, e tieni le buone per le prossime scene. Perdere una scena costa solo un passo.`;
       if(st==="reveal") return `${ai} avanza di 1 in Sangue freddo: guarda i tracciati. Perdere con la carta più debole è spesso la mossa giusta.`;
       if(st==="discard") return `Scarta ${n(8)}.`;
       break;
     case 2:
-      if(st==="open") return `<b>Carte potere:</b> hanno la fascia scura e "Vale 2". Se perdono la scena scatta il loro potere, ma ogni scena con una carta potere fa avanzare di <b>2</b> passi, a chi vince. ${n(15)} ha <b>Fuori sequenza</b>. Giocalo in <b>Violenza</b>: perderai, ma poi ruberai un passo.`;
+      if(st==="open") return `<b>Carte potere:</b> hanno la fascia scura sulla foto e "Vale 2". Se perdono la scena si attiva l'abilità indicata sulla carta.<br><br>Chi vince la scena con una carta potere avanza di due passi. Gioca ${n(15)} e dichiara <b>Violenza</b>.`;
       if(st==="reveal" && p && p.type==="fuori-t") return `${n(22)} batte ${n(15)} (50 contro 21): ${ai} avanza di 2 in Violenza, perché c'era una carta potere. Ma Vega ha perso e il suo potere scatta: scegli <b>Violenza</b> e prendi un passo dal tracciato di ${ai} per aggiungerlo al tuo.`;
       if(st==="reveal") return `Il passo è passato dal tracciato di ${ai} al tuo. Perdere con una carta potere non è un disastro.`;
       if(st==="discard") return `Ultimo scarto dei provini: ${n(7)}.`;
@@ -1453,6 +1461,7 @@ document.addEventListener("click", async e => {
     case "setname": OPTS.name = SUGG[+el.dataset.v]; save(KEY_OPTS, OPTS); break;
     case "rollname": OPTS.name = randName(OPTS.name); save(KEY_OPTS, OPTS); break;
     case "tip": S.tips[el.dataset.v] = true; break;
+    case "tut-next": S.tutSub = (S.tutSub||0)+1; break;
     case "trivia-ok": S.showTrivia = false; break;
     case "resume": VIEW="game"; break;
     case "title": if(titleOK(el.dataset.v)){ OPTS.title = el.dataset.v; save(KEY_OPTS, OPTS); } break;
