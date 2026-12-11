@@ -793,7 +793,7 @@ function mpApplyView(next){
 const SAVE_KEY = window.__KQKEY || "kq.mp.v1"; let MPCODE = "";
 function saveMP(){ try{ if(!MPCODE) return; localStorage.setItem(SAVE_KEY, JSON.stringify({host:HOST, code:MPCODE, A:HOST?A:null, t:Date.now()})); }catch(e){} }
 function clearMP(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} MPCODE = ""; }
-function mpResume(){ let o = null; try{ o = JSON.parse(localStorage.getItem(SAVE_KEY)||"null"); }catch(e){}
+function mpResume(){ if(INVITE) return; let o = null; try{ o = JSON.parse(localStorage.getItem(SAVE_KEY)||"null"); }catch(e){}
   if(!o || !o.code || Date.now()-o.t>6*3600*1000) return;
   if(o.host){ if(o.A) A = o.A; lobbyHost(o.code, true); } else lobbyJoin(o.code); }
 let VER = 0, LASTVER = -1;
@@ -917,15 +917,30 @@ async function lobbyJoin(code){
     setTimeout(()=>{ if(!ok) fail("timeout"); }, 20000);
   }catch(e){ fail(e && (e.type||e.message)); }
 }
+const INVITE = ((location.search.match(/[?&]stanza=([A-Za-z]{4})/)||[])[1]||"").toUpperCase();
+function inviteLink(){ return location.href.split("#")[0].split("?")[0] + "?stanza=" + LB.code; }
+function inviteText(){ return `Ti sfido a Kill Quentin! Entra nella mia stanza (codice ${LB.code}): ${inviteLink()}`; }
 function lobbyHTML(){
   const own = (OPTS.name||"");
   const resume = S && S.step!=="end" && !NETLOST ? `<button class="btn" data-act="resume" title="Torna alla partita in corso">Riprendi la partita</button>` : "";
   let body;
   if(LB.mode==="hosting") body = `<h3>La tua stanza</h3>
       <p class="prompt" style="margin:0">${LB.code ? "Sull'altro telefono apri questa pagina, tocca «Entra» e scrivi il codice:" : esc(LB.msg)}</p>
-      ${LB.code ? `<p class="title" style="font-size:clamp(56px,16vw,96px);letter-spacing:.14em;margin:.1em 0" aria-label="Codice stanza ${LB.code.split("").join(" ")}">${LB.code}</p><p class="note" style="margin:0">${esc(LB.msg)}</p>` : ""}
+      ${LB.code ? `<p class="title" style="font-size:clamp(56px,16vw,96px);letter-spacing:.14em;margin:.1em 0" aria-label="Codice stanza ${LB.code.split("").join(" ")}">${LB.code}</p><p class="note" style="margin:0">${esc(LB.msg)}</p>
+      <button class="btn" data-act="lb-invite" title="Manda all'amico un link che lo porta direttamente nella tua stanza">Invita</button>
+      <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(inviteText())}" title="Invia l'invito su WhatsApp">Invita su WhatsApp</a>
+      <button class="btn ghost" data-act="lb-copy" title="Copia il link d'invito negli appunti">Copia link</button>
+      ${LB.note ? `<p class="note" style="margin:0" role="status">${esc(LB.note)}</p>` : ""}` : ""}
       <button class="btn ghost" data-act="lb-cancel" title="Chiude la stanza">Annulla</button>`;
   else if(LB.mode==="joining") body = `<h3>Mi collego alla stanza ${esc(LB.code)}</h3><p class="prompt" style="margin:0">${esc(LB.msg)}</p><button class="btn ghost" data-act="lb-cancel">Annulla</button>`;
+  else if(INVITE && !LB.noinv) body = `<h3>Sei stato invitato!</h3>
+      <p class="prompt" style="margin:0">Stanza <b>${esc(INVITE)}</b>. Scegli il tuo nome e partecipa.</p>
+      <h3>Il tuo nome</h3>
+      <input id="inp-name" type="text" maxlength="18" list="nm-list" placeholder="Sorteggiato se lo lasci vuoto" value="${esc(own)}" autocomplete="off" title="Il nome che vedrà l'altro giocatore">
+      <datalist id="nm-list">${NAMES.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+      <button class="btn" data-act="lb-join-invite" title="Entra nella stanza a cui sei stato invitato">Entra nella stanza ${esc(INVITE)}</button>
+      ${LB.msg ? `<p class="note" style="margin:0;color:var(--yellow)" role="alert">${esc(LB.msg)}</p>` : ""}
+      <button class="btn ghost" data-act="lb-noinvite" title="Crea una stanza tua o usa un altro codice">Non è la mia stanza</button>`;
   else body = `<h3>Il tuo nome</h3>
       <input id="inp-name" type="text" maxlength="18" list="nm-list" placeholder="Sorteggiato se lo lasci vuoto" value="${esc(own)}" autocomplete="off" title="Il nome che vedrà l'altro giocatore">
       <datalist id="nm-list">${NAMES.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
@@ -1452,6 +1467,12 @@ document.addEventListener("click", async e => {
     case "rematch": if(HOST) mpStart(A.names.ai); else if(NET) NET.send({t:"rematch"}); window.scrollTo(0,0); break;
     case "lb-host": lobbyHost(); return;
     case "lb-join": lobbyJoin((document.getElementById("inp-code")||{}).value); return;
+    case "lb-join-invite": lobbyJoin(INVITE); return;
+    case "lb-noinvite": LB.noinv = true; LB.msg = ""; break;
+    case "lb-invite": if(navigator.share){ navigator.share({title:"Kill Quentin", text:inviteText(), url:inviteLink()}).catch(()=>{}); }
+      else { window.open("https://wa.me/?text="+encodeURIComponent(inviteText()), "_blank", "noopener"); } return;
+    case "lb-copy": { const done = ok => { LB.note = ok ? "Link copiato. Incollalo dove vuoi." : "Copia non disponibile qui: usa «Invita»."; render(); };
+      try{ navigator.clipboard.writeText(inviteLink()).then(()=>done(true), ()=>done(false)); }catch(e){ done(false); } return; }
     case "lb-cancel": LB = {mode:"idle",code:"",msg:""}; NET = null; A = null; clearMP(); break;
     case "fs": toggleFS(); return;
     case "hnav": { const h = document.querySelector(".hand"); const c = h && h.children[+el.dataset.v]; if(c) h.scrollTo({left:c.offsetLeft-h.offsetLeft-2, behavior:"smooth"}); return; }

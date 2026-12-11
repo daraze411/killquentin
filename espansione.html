@@ -423,13 +423,13 @@ const COL = [
  {k:"richie", n:"Richie Gecko", f:"FD", s:"A", a:"Fratelli Gecko", t:"Con Seth: dopo la prossima scena persa, avanzi di un passo su un tracciato a scelta. Una volta."},
  {k:"santanico", n:"Santanico Pandemonium", f:"FD", s:"V", a:"Ammaliare", t:"Quando la assoldi: scambia una tua carta con una a caso dell'avversario."},
 ];
-const X_COST = 3, X_CAP = 4; // il primo costa 3, poi uno in più per ogni collaboratore già assoldato
+const X_COST = 3, X_CAP = 4; // ogni collaboratore costa 3
 const CC = k => COL.find(c=>c.k===k);
 const hasC = (p,c) => !!(S && S.X && S.X.held[p].includes(c));
 const freeC = (p,c) => hasC(p,c) && !S.X.used[p].includes(c);
 const useC = (p,c) => { if(!S.X.used[p].includes(c)) S.X.used[p].push(c); };
 const coins = p => S.P[p].won.length + S.X.extra[p] - S.X.spent[p];
-const price = p => X_COST + S.X.held[p].length - (hasC(p,"gale") ? 1 : 0);
+const price = p => X_COST - (hasC(p,"gale") ? 1 : 0);
 const canHire = p => !!(S.X && S.X.market.length && S.X.held[p].length < X_CAP && coins(p) >= price(p));
 function setPts(held){ let t = 0; for(const key of ["f","s"]){ const cnt = {}; for(const k of held){ const g = CC(k)[key]; cnt[g] = (cnt[g]||0)+1; } for(const n of Object.values(cnt)) t += n>=3 ? 3 : n===2 ? 1 : 0; } return t; }
 function xPts(p){ return S && S.X ? setPts(S.X.held[p]) : 0; }
@@ -1199,7 +1199,7 @@ function rulesHTML(){
     ${pw(POWER_TXT_T, true)}
 
     <h2>Espansione · Collaboratori <span class="muted" style="font-size:.6em">versione di prova</span></h2>
-    <p class="just">Solo nei Tracciati. All'inizio si scoprono 4 collaboratori, personaggi dei film scritti o prodotti da Tarantino. Dopo ogni scena, prima chi l'ha vinta e poi l'altro, può assoldarne uno pagando carte vinte: il primo costa 3, il secondo 4, il terzo 5 e il quarto 6 (Wayne Gale toglie 1 a ogni costo): nei Tracciati le carte vinte non danno punti, quindi diventano la moneta. Le carte non si scartano: si tiene il conto di quante ne hai spese. Il mercato si riempie subito con un nuovo collaboratore. Ognuno può averne al massimo ${X_CAP}.</p>
+    <p class="just">Solo nei Tracciati. All'inizio si scoprono 4 collaboratori, personaggi dei film scritti o prodotti da Tarantino. Dopo ogni scena, prima chi l'ha vinta e poi l'altro, può assoldarne uno pagando carte vinte: ogni collaboratore costa 3 carte vinte (Wayne Gale toglie 1: con lui costano 2): nei Tracciati le carte vinte non danno punti, quindi diventano la moneta. Le carte non si scartano: si tiene il conto di quante ne hai spese. Il mercato si riempie subito con un nuovo collaboratore. Ognuno può averne al massimo ${X_CAP}.</p>
     <p class="just">Ogni collaboratore ha un effetto, un film e un simbolo. A fine partita la collezione dà punti in più: 2 collaboratori dello stesso film o dello stesso simbolo valgono 1 punto, 3 valgono 3 punti. Film e simboli si contano separatamente, quindi una carta può servire a due collezioni.</p>
     <div class="powers">${COL.map(c=>`<div><b>${SYMS[c.s].i} ${esc(c.n)} · ${esc(c.a)}</b>${FILMS[c.f]} · ${SYMS[c.s].n}. ${esc(c.t)}</div>`).join("")}</div>
     <h2>Versione facile · la variante semplice</h2>
